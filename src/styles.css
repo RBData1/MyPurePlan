@@ -717,3 +717,10 @@ html{scrollbar-gutter:stable}
 .stat-card-clickable:active{transform:none}
 .stat-card-clickable .stat-arrow{color:#8a97a9}
 .stat-card-clickable:hover .stat-arrow{color:#316de4}
+.modal-header-tools{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.appointment-actions{justify-content:space-between;flex-wrap:wrap;gap:10px}
+.appointment-actions .appointment-actions-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.appointment-actions .appointment-actions-group:last-child{margin-left:auto}
+.appointment-actions .button{flex:0 1 auto;min-width:0}
+.appointment-actions .button.danger{color:#a5372f;border-color:#f0c2bc;background:#fff}
+.appointment-actions .button.danger:hover{background:#fff1f0;border-color:#e8a79f}
