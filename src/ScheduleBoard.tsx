@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, FileText, List, MapPin, Plus, RefreshCw, StickyNote, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, MapPin, Plus, RefreshCw, StickyNote, Upload } from 'lucide-react';
 import UkDateInput from './UkDateInput';
 import { isSetmoreNoShow } from './setmoreImport';
 
@@ -20,8 +20,6 @@ export type ScheduleJob = {
 type Mode = 'Day' | 'Week' | 'Month';
 
 type Props = {
-  view: 'list' | 'calendar';
-  setView: (view: 'list' | 'calendar') => void;
   mode: Mode;
   setMode: (mode: Mode) => void;
   selectedDate: string;
@@ -35,7 +33,6 @@ type Props = {
   waitingTotal: number;
   customerName: (job: ScheduleJob) => string;
   outcome: (job: ScheduleJob) => 'todo' | 'done' | 'paid';
-  timeRange: (job: ScheduleJob) => string;
   money: (amount: number) => string;
   dateLabel: (date: string) => string;
   onAdd: (customerId?: string) => void;
@@ -59,6 +56,7 @@ type Props = {
   onDragOver: (event: DragEvent) => void;
   onDropDay: (event: DragEvent, date: string) => void;
   onDropJob: (event: DragEvent, jobId: string) => void;
+  renderFlags: (job: ScheduleJob) => ReactNode;
   renderTools: (job: ScheduleJob) => ReactNode;
 };
 
@@ -95,6 +93,15 @@ function monthGrid(date: string) {
 
 function weekday(date: string, style: 'long' | 'short' = 'long') {
   return new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: style });
+}
+
+function dateOnly(date: string) {
+  const day = new Date(`${date}T12:00:00`);
+  return `${day.getDate()} ${day.toLocaleDateString('en-GB', { month: 'long' })} ${day.getFullYear()}`;
+}
+
+function longDate(date: string) {
+  return `${weekday(date)} ${dateOnly(date)}`;
 }
 
 function monthTitle(date: string) {
@@ -142,16 +149,16 @@ export default function ScheduleBoard(props: Props) {
   const month = monthGrid(props.selectedDate);
   const selectedMonth = new Date(`${props.selectedDate}T12:00:00`).getMonth();
   const jobsOn = (date: string) => props.jobs.filter(job => job.date === date).sort((a, b) => a.time.localeCompare(b.time));
-  const step = props.view === 'list' || props.mode === 'Week' ? 7 : props.mode === 'Month' ? 0 : 1;
-  const title = props.view === 'list' || props.mode === 'Week'
+  const step = props.mode === 'Week' ? 7 : props.mode === 'Month' ? 0 : 1;
+  const title = props.mode === 'Week'
     ? rangeTitle(week[0], week[6])
     : props.mode === 'Month'
       ? monthTitle(props.selectedDate)
       : new Date(`${props.selectedDate}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-  const rangeKind: 'day' | 'week' | 'month' = props.view === 'calendar' && props.mode === 'Month'
+  const rangeKind: 'day' | 'week' | 'month' = props.mode === 'Month'
     ? 'month'
-    : props.view === 'calendar' && props.mode === 'Day'
+    : props.mode === 'Day'
       ? 'day'
       : 'week';
   const rangeDates = rangeKind === 'day' ? [props.selectedDate] : rangeKind === 'month' ? monthDates(props.selectedDate) : week;
@@ -187,7 +194,7 @@ export default function ScheduleBoard(props: Props) {
   };
 
   const move = (direction: -1 | 1) => {
-    if (props.view === 'calendar' && props.mode === 'Month') {
+    if (props.mode === 'Month') {
       const next = new Date(`${props.selectedDate}T12:00:00`);
       next.setMonth(next.getMonth() + direction, 1);
       props.setSelectedDate(iso(next));
@@ -210,7 +217,7 @@ export default function ScheduleBoard(props: Props) {
       onDoubleClick={() => props.onOpenJob(job)}
       onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (openEditor) props.onOpenJob(job); else setFocusedId(current => current === job.id ? null : job.id); } }}
     >
-      <div className="time-col"><strong>{props.timeRange(job)}</strong></div>
+      <div className="time-col"><strong>{job.time}</strong></div>
       <div className="schedule-details">
         <div className="schedule-title-row"><strong>{props.customerName(job)}</strong></div>
         <div className="schedule-meta">
@@ -220,25 +227,12 @@ export default function ScheduleBoard(props: Props) {
         {job.notes ? <p className="board-notes">{job.notes}</p> : null}
       </div>
       <div className="schedule-price board-job-side" onClick={event => event.stopPropagation()}>
+        {props.renderFlags(job)}
         <strong className="schedule-amount">{props.money(job.price)}</strong>
         {props.renderTools(job)}
       </div>
     </div>
   );
-
-  const dayBlock = (date: string, emptyText: string) => {
-    const dayJobs = jobsOn(date);
-    return (
-      <section key={date} className={`schedule-day-group${date === props.today ? ' is-today' : ''}`} onDragOver={props.onDragOver} onDrop={event => props.onDropDay(event, date)}>
-        <div className="schedule-day-label">
-          <strong>{weekday(date)}</strong>
-          <span>{props.dateLabel(date)}</span>
-          <em>{dayJobs.length} job{dayJobs.length === 1 ? '' : 's'} · {props.money(dayJobs.reduce((sum, job) => sum + job.price, 0))}</em>
-        </div>
-        {dayJobs.length === 0 ? <div className="schedule-day-empty">{emptyText}</div> : dayJobs.map(job => card(job))}
-      </section>
-    );
-  };
 
   return (
     <>
@@ -252,20 +246,14 @@ export default function ScheduleBoard(props: Props) {
             <button type="button" className={props.source === 'setmore' ? 'chosen' : ''} onClick={() => props.onSource('setmore')}>Setmore</button>
             <button type="button" className={props.source === 'square' ? 'chosen' : ''} onClick={() => props.onSource('square')}>Square</button>
           </div>
-          <div className="segmented" role="group" aria-label="Schedule layout">
-            <button type="button" className={props.view === 'calendar' ? 'chosen' : ''} onClick={() => props.setView('calendar')}><CalendarDays size={15} /> Calendar</button>
-            <button type="button" className={props.view === 'list' ? 'chosen' : ''} onClick={() => props.setView('list')}><List size={15} /> List</button>
+          <div className="segmented" role="group" aria-label="Calendar range">
+            <button type="button" className={props.mode === 'Day' ? 'chosen' : ''} onClick={() => props.setMode('Day')}>Day</button>
+            <button type="button" className={props.mode === 'Week' ? 'chosen' : ''} onClick={() => props.setMode('Week')}>Week</button>
+            <button type="button" className={props.mode === 'Month' ? 'chosen' : ''} onClick={() => props.setMode('Month')}>Month</button>
           </div>
-          {props.view === 'calendar' && (
-            <div className="segmented" role="group" aria-label="Calendar range">
-              <button type="button" className={props.mode === 'Day' ? 'chosen' : ''} onClick={() => props.setMode('Day')}>Day</button>
-              <button type="button" className={props.mode === 'Week' ? 'chosen' : ''} onClick={() => props.setMode('Week')}>Week</button>
-              <button type="button" className={props.mode === 'Month' ? 'chosen' : ''} onClick={() => props.setMode('Month')}>Month</button>
-            </div>
-          )}
           <div className="schedule-date-nav">
             <button type="button" className="icon-button" aria-label="Previous" onClick={() => move(-1)}><ChevronLeft size={16} /></button>
-            {props.view === 'calendar' && props.mode === 'Day'
+            {props.mode === 'Day'
               ? <UkDateInput name="scheduleDate" value={props.selectedDate} onIsoChange={props.setSelectedDate} required />
               : <span className="schedule-week-range">{title}</span>}
             <button type="button" className="icon-button" aria-label="Next" onClick={() => move(1)}><ChevronRight size={16} /></button>
@@ -316,29 +304,10 @@ export default function ScheduleBoard(props: Props) {
 
       <div className="board-layout">
         <div className="panel board-main">
-          {props.view === 'list' && (
-            <div className="schedule-list">
-              {week.every(date => jobsOn(date).length === 0)
-                ? <div className="day-panel-empty">Nothing this week. Drop a customer on a day, or add an appointment.</div>
-                : <>
-                    {week.includes(props.today) && (
-                      <section className="schedule-list-group">
-                        <div className="schedule-list-heading">Today</div>
-                        {dayBlock(props.today, 'No jobs')}
-                      </section>
-                    )}
-                    <section className="schedule-list-group">
-                      <div className="schedule-list-heading">Later</div>
-                      {week.filter(date => date !== props.today).map(date => dayBlock(date, 'No jobs'))}
-                    </section>
-                  </>}
-            </div>
-          )}
-
-          {props.view === 'calendar' && props.mode === 'Day' && (
+          {props.mode === 'Day' && (
             <div className="schedule-list" onDragOver={props.onDragOver} onDrop={event => props.onDropDay(event, props.selectedDate)}>
               <div className="board-day-title">
-                <strong>{new Date(`${props.selectedDate}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+                <strong>{props.selectedDate === props.today ? `Today ${dateOnly(props.selectedDate)}` : longDate(props.selectedDate)}</strong>
                 <span>{jobsOn(props.selectedDate).length} job{jobsOn(props.selectedDate).length === 1 ? '' : 's'} · {props.money(jobsOn(props.selectedDate).reduce((sum, job) => sum + job.price, 0))}</span>
               </div>
               {jobsOn(props.selectedDate).length === 0
@@ -348,7 +317,7 @@ export default function ScheduleBoard(props: Props) {
             </div>
           )}
 
-          {props.view === 'calendar' && props.mode !== 'Day' && (
+          {props.mode !== 'Day' && (
             <>
               {props.mode === 'Month' && <div className="calendar-weekday-row">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span key={day}>{day}</span>)}</div>}
               <div className={`calendar-grid ${props.mode === 'Month' ? 'calendar-grid-month' : 'calendar-grid-week'}`}>
@@ -424,7 +393,7 @@ export default function ScheduleBoard(props: Props) {
                   <div className="notes-window-head">
                     <div className="notes-window-open">
                       <strong>{props.customerName(job)}</strong>
-                      <span>{rangeKind === 'day' ? props.timeRange(job) : job.time}{extraService(job) ? <> · {extraLabel(job)}</> : null}</span>
+                      <span>{job.time}{extraService(job) ? <> · {extraLabel(job)}</> : null}</span>
                     </div>
                   </div>
                   {appointmentNote ? <p className="notes-window-note"><span>{appointmentNote}</span></p> : null}
